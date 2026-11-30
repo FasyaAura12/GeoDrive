@@ -969,6 +969,11 @@
         this.keys[e.code] = true;
 
         if (e.key === "Escape") {
+          const guideScreen = document.getElementById('guide-screen');
+          if (guideScreen && guideScreen.classList.contains('active')) {
+            guideScreen.classList.remove('active');
+            return;
+          }
           this.setState(STATE_MENU);
         } else if (this.state === STATE_PLAYING || this.state === STATE_COUNTDOWN) {
           if (!e.repeat && (e.key.toLowerCase() === 'g' || e.code === 'KeyG')) {
@@ -1003,6 +1008,25 @@
         this.reset();
         this.setState(STATE_COUNTDOWN);
       });
+
+      const guideScreen = document.getElementById('guide-screen');
+      const btnGuideModal = document.getElementById('btn-guide-modal');
+      const btnCloseGuide = document.getElementById('btn-close-guide');
+      if (btnGuideModal && guideScreen) {
+        btnGuideModal.addEventListener('click', () => {
+          this.sound.init();
+          guideScreen.classList.add('active');
+        });
+      }
+      const closeGuide = () => {
+        if (guideScreen) guideScreen.classList.remove('active');
+      };
+      if (btnCloseGuide) btnCloseGuide.addEventListener('click', closeGuide);
+      if (guideScreen) {
+        guideScreen.addEventListener('click', e => {
+          if (e.target === guideScreen) closeGuide();
+        });
+      }
 
       this.dom.btnReplay.addEventListener('click', () => {
         this.sound.init();

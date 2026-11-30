@@ -288,6 +288,10 @@
           <span>▶</span> MULAI
         </button>
 
+        <button id="btn-guide-modal" class="btn-guide-menu" type="button">
+          PANDUAN PELANGGARAN
+        </button>
+
         <!-- Histori Skor Sesi Ini -->
         <div id="history-section" class="history-box">
           <div class="history-header">
@@ -354,6 +358,78 @@
         <button id="btn-replay" class="btn-primary">▶ MAIN LAGI</button>
         <button id="btn-to-menu" class="btn-secondary">⌂ KE MENU</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Panduan Pelanggaran Modal -->
+  <div id="guide-screen" class="overlay-screen">
+    <div class="modal-card guide-modal-card">
+      <div class="guide-modal-header">
+        <h2 class="guide-modal-title">PANDUAN PELANGGARAN</h2>
+      </div>
+      <p class="guide-modal-intro">Skor awal adalah <strong>100</strong>. Setiap pelanggaran akan mengurangi skor sesuai poin berikut:</p>
+      <div class="guide-penalty-list">
+        <div class="penalty-item">
+          <span class="penalty-pts pts-5">-5</span>
+          <div class="penalty-info">
+            <div class="penalty-name">Menyenggol Patok</div>
+            <div class="penalty-desc">Bodi atau roda motor menyentuh patok pembatas jalur.</div>
+          </div>
+        </div>
+        <div class="penalty-item">
+          <span class="penalty-pts pts-5">-5</span>
+          <div class="penalty-info">
+            <div class="penalty-name">Keluar Jalur / Menginjak Garis</div>
+            <div class="penalty-desc">Motor keluar melewati garis tepi putih lintasan.</div>
+          </div>
+        </div>
+        <div class="penalty-item">
+          <span class="penalty-pts pts-5">-5</span>
+          <div class="penalty-info">
+            <div class="penalty-name">Kaki Turun (Tombol F / KAKI)</div>
+            <div class="penalty-desc">Menurunkan kaki saat ujian berlangsung (kecepatan menjadi 0).</div>
+          </div>
+        </div>
+        <div class="penalty-item">
+          <span class="penalty-pts pts-5">-5</span>
+          <div class="penalty-info">
+            <div class="penalty-name">Melebihi Batas 30 km/jam</div>
+            <div class="penalty-desc">Melaju di atas batas kecepatan maksimal 30 km/jam.</div>
+          </div>
+        </div>
+        <div class="penalty-item">
+          <span class="penalty-pts pts-10">-10</span>
+          <div class="penalty-info">
+            <div class="penalty-name">Berhenti Sebelum / Melewati Kotak Kuning</div>
+            <div class="penalty-desc">Pada Materi 1 (Uji Pengereman), motor berhenti tidak tepat di dalam kotak kuning.</div>
+          </div>
+        </div>
+        <div class="penalty-item">
+          <span class="penalty-pts pts-10">-10</span>
+          <div class="penalty-info">
+            <div class="penalty-name">Berhenti di Luar Kotak STOP</div>
+            <div class="penalty-desc">Pada akhir Materi 4 (Rem Menghindar), motor berhenti di luar kotak STOP.</div>
+          </div>
+        </div>
+        <div class="penalty-item">
+          <span class="penalty-pts pts-15">-15</span>
+          <div class="penalty-info">
+            <div class="penalty-name">Pengereman Gagal (Terlewat dari Kotak)</div>
+            <div class="penalty-desc">Pada Materi 1, motor terus melaju melewati kotak kuning tanpa berhenti.</div>
+          </div>
+        </div>
+        <div class="penalty-item">
+          <span class="penalty-pts pts-20">-20</span>
+          <div class="penalty-info">
+            <div class="penalty-name">Masuk Lajur yang Tertutup</div>
+            <div class="penalty-desc">Pada Materi 4, masuk ke jalur bertanda merah/silang (otomatis Tidak Lulus).</div>
+          </div>
+        </div>
+      </div>
+      <div class="guide-pass-note">
+        ✓ Syarat Kelulusan: <strong>Skor akhir minimal 70</strong> dan tidak masuk lajur yang tertutup.
+      </div>
+      <button id="btn-close-guide" class="btn-secondary" type="button">TUTUP PANDUAN</button>
     </div>
   </div>
 
