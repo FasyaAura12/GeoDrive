@@ -816,6 +816,8 @@
       this.time = 0.0;
       this.wasOut = false;
       this.laneCd = 0.0;
+      this.wasSpeeding = false;
+      this.speedCd = 0.0;
       this.particles = []
 
       // Buat 45 rumpun rumput di luar jalan aspal
@@ -1244,6 +1246,15 @@
       }
       this.wasOut = isOut;
 
+      // Batas Kecepatan (> 30 km/jam)
+      this.speedCd -= dt;
+      const isSpeeding = (this.v * 3.6) > 30.0;
+      if (isSpeeding && !this.wasSpeeding && this.speedCd <= 0 && !this.finished) {
+        this.fault("Melebihi batas 30 km/jam", 5);
+        this.speedCd = 1.5;
+      }
+      this.wasSpeeding = isSpeeding;
+
       // Materi 1: Pengereman
       if (!this.remOn && !this.brakeDone && this.s < 20 && front[0] >= REM_X) {
         this.remOn = true;
@@ -1310,7 +1321,9 @@
       this.dom.hudScoreVal.innerText = sc;
       this.dom.hudScoreVal.className = `hud-value ${sc >= 80 ? 'score-good' : (sc >= 70 ? 'score-warn' : 'score-bad')}`;
       this.dom.hudTimerVal.innerText = `⏱ ${mm}:${ss}`;
-      this.dom.hudSpeedVal.innerText = `${(this.v * 3.6).toFixed(0)} km/j`;
+      const kmh = this.v * 3.6;
+      this.dom.hudSpeedVal.innerText = `${kmh.toFixed(0)} km/j`;
+      this.dom.hudSpeedVal.style.color = kmh > 30 ? '#ef4444' : '';
 
       // Banner Situasional
       const banner = this.dom.hudAlertBanner;
