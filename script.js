@@ -846,6 +846,9 @@
       if (this.dom && this.dom.toastContainer) {
         this.dom.toastContainer.innerHTML = '';
       }
+      this.overview = false;
+      const btnMap = document.getElementById('btn-hud-map');
+      if (btnMap) btnMap.classList.remove('active');
     }
 
     get score() {
@@ -965,21 +968,23 @@
 
         if (e.key === "Escape") {
           this.setState(STATE_MENU);
-        } else if (this.state === STATE_PLAYING) {
-          if (e.key === 'r' || e.key === 'R') this.reset();
-          if (e.key === 'g' || e.key === 'G') {
+        } else if (this.state === STATE_PLAYING || this.state === STATE_COUNTDOWN) {
+          if (!e.repeat && (e.key.toLowerCase() === 'g' || e.code === 'KeyG')) {
             this.showGuides = !this.showGuides;
             this.dom.matrixInspector.style.display = this.showGuides ? 'block' : 'none';
           }
-          if (e.key === 'm' || e.key === 'M') {
+          if (!e.repeat && (e.key.toLowerCase() === 'm' || e.code === 'KeyM')) {
             this.overview = !this.overview;
             const btnMap = document.getElementById('btn-hud-map');
             if (btnMap) btnMap.classList.toggle('active', this.overview);
           }
-          if (e.key === 'f' || e.key === 'F') {
-            if (!this.finished) {
-              this.fault("Kaki turun", 5);
-              this.v = 0.0;
+          if (this.state === STATE_PLAYING) {
+            if (!e.repeat && (e.key.toLowerCase() === 'r' || e.code === 'KeyR')) this.reset();
+            if (!e.repeat && (e.key.toLowerCase() === 'f' || e.code === 'KeyF')) {
+              if (!this.finished) {
+                this.fault("Kaki turun", 5);
+                this.v = 0.0;
+              }
             }
           }
         }
