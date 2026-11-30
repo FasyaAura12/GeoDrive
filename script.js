@@ -106,6 +106,9 @@
   class SoundPlayer {
     constructor() {
       this.ctx = null;
+      this.muted = false;
+      this.ambientReady = false;
+      this.rpmSmooth = 0;
     }
     init() {
       if (!this.ctx) {
@@ -115,9 +118,156 @@
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume();
       }
+      if (this.ctx && !this.ambientReady) {
+        this.initAmbient();
+      }
+    }
+    initAmbient() {
+      if (!this.ctx || this.ambientReady) return;
+      try {
+        const ctx = this.ctx;
+        // 1. Suara Mesin Motor (Sawtooth + Sub-harmonic Triangle -> Lowpass Filter)
+        this.engineOsc = ctx.createOscillator();
+        this.engineSub = ctx.createOscillator();
+        this.engineFilter = ctx.createBiquadFilter();
+        this.engineGain = ctx.createGain();
+
+        this.engineOsc.type = 'sawtooth';
+        this.engineSub.type = 'triangle';
+        this.engineOsc.frequency.value = 42;
+        this.engineSub.frequency.value = 21;
+
+        this.engineFilter.type = 'lowpass';
+        this.engineFilter.frequency.value = 200;
+        this.engineFilter.Q.value = 2.5;
+        this.engineGain.gain.value = 0;
+
+        this.engineOsc.connect(this.engineFilter);
+        this.engineSub.connect(this.engineFilter);
+        this.engineFilter.connect(this.engineGain);
+        this.engineGain.connect(ctx.destination);
+        this.engineOsc.start();
+        this.engineSub.start();
+
+        // 2. Suara Angin (Looping Noise Buffer -> Bandpass Filter)
+        const bufSize = ctx.sampleRate * 2;
+        const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < bufSize; i++) {
+          const white = Math.random() * 2 - 1;
+          // Brown/pink-ish noise agar suara angin terdengar lembut
+          lastOut = (lastOut + 0.04 * white) / 1.04;
+          data[i] = lastOut * 3.5;
+        }
+        this.windSrc = ctx.createBufferSource();
+        this.windSrc.buffer = noiseBuf;
+        this.windSrc.loop = true;
+
+        this.windFilter = ctx.createBiquadFilter();
+        this.windFilter.type = 'bandpass';
+        this.windFilter.frequency.value = 350;
+        this.windFilter.Q.value = 0.9;
+
+        this.windGain = ctx.createGain();
+        this.windGain.gain.value = 0;
+
+        this.windSrc.connect(this.windFilter);
+        this.windFilter.connect(this.windGain);
+        this.windGain.connect(ctx.destination);
+        this.windSrc.start();
+
+        // 3. Suara Rem (Gesekan ban/cakram + decit halus saat mengerem)
+        const brakeBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const bData = brakeBuf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          bData[i] = (Math.random() * 2 - 1) * 0.85;
+        }
+        this.brakeSrc = ctx.createBufferSource();
+        this.brakeSrc.buffer = brakeBuf;
+        this.brakeSrc.loop = true;
+
+        this.brakeFilter = ctx.createBiquadFilter();
+        this.brakeFilter.type = 'bandpass';
+        this.brakeFilter.frequency.value = 1500;
+        this.brakeFilter.Q.value = 2.2;
+
+        this.brakeGain = ctx.createGain();
+        this.brakeGain.gain.value = 0;
+
+        this.brakeSrc.connect(this.brakeFilter);
+        this.brakeFilter.connect(this.brakeGain);
+        this.brakeGain.connect(ctx.destination);
+        this.brakeSrc.start();
+
+        this.brakeSquealOsc = ctx.createOscillator();
+        this.brakeSquealOsc.type = 'triangle';
+        this.brakeSquealOsc.frequency.value = 1650;
+        this.brakeSquealGain = ctx.createGain();
+        this.brakeSquealGain.gain.value = 0;
+        this.brakeSquealOsc.connect(this.brakeSquealGain);
+        this.brakeSquealGain.connect(ctx.destination);
+        this.brakeSquealOsc.start();
+
+        this.ambientReady = true;
+      } catch (e) {}
+    }
+    updateMotion(speed, vMax, gas, brake, active) {
+      if (!this.ctx || !this.ambientReady) return;
+      try {
+        const now = this.ctx.currentTime;
+        if (!active || this.muted) {
+          this.engineGain.gain.setTargetAtTime(0, now, 0.08);
+          this.windGain.gain.setTargetAtTime(0, now, 0.08);
+          this.brakeGain.gain.setTargetAtTime(0, now, 0.04);
+          this.brakeSquealGain.gain.setTargetAtTime(0, now, 0.04);
+          this.rpmSmooth *= 0.85;
+          return;
+        }
+
+        const speedRatio = clamp(speed / vMax, 0, 1);
+        const targetRpm = clamp(speedRatio * 0.82 + (gas ? 0.24 : 0) - (brake ? 0.1 : 0), 0, 1);
+        this.rpmSmooth += (targetRpm - this.rpmSmooth) * 0.15;
+
+        // Frekuensi mesin: 42 Hz (idle) -> 132 Hz (kecepatan penuh)
+        const engFreq = 42 + this.rpmSmooth * 90;
+        this.engineOsc.frequency.setTargetAtTime(engFreq, now, 0.05);
+        this.engineSub.frequency.setTargetAtTime(engFreq * 0.5, now, 0.05);
+        this.engineFilter.frequency.setTargetAtTime(190 + this.rpmSmooth * 560, now, 0.06);
+
+        // Volume mesin: lembut saat idle, lebih bertenaga saat digas/melaju
+        const engVol = (0.025 + this.rpmSmooth * 0.065 + (gas ? 0.02 : 0));
+        this.engineGain.gain.setTargetAtTime(engVol, now, 0.06);
+
+        // Suara angin: mulai terasa saat kecepatan naik
+        const windVol = speedRatio > 0.06 ? Math.pow(speedRatio, 1.35) * 0.14 : 0;
+        const windFreq = 280 + speedRatio * 950;
+        this.windFilter.frequency.setTargetAtTime(windFreq, now, 0.08);
+        this.windGain.gain.setTargetAtTime(windVol, now, 0.08);
+
+        // Suara rem: gesekan ban/cakram & sedikit decit saat mengerem sambil melaju
+        const isBraking = brake && speed > 0.25;
+        const brakeVol = isBraking ? clamp(speedRatio * 0.11, 0.015, 0.11) : 0;
+        const squealVol = (brake && speed > 1.8) ? clamp(speedRatio * 0.012, 0.002, 0.012) : 0;
+        this.brakeFilter.frequency.setTargetAtTime(1150 + speedRatio * 900, now, 0.04);
+        this.brakeGain.gain.setTargetAtTime(brakeVol, now, 0.035);
+        this.brakeSquealOsc.frequency.setTargetAtTime(1350 + speedRatio * 450, now, 0.05);
+        this.brakeSquealGain.gain.setTargetAtTime(squealVol, now, 0.04);
+      } catch (e) {}
+    }
+    toggleMute() {
+      this.muted = !this.muted;
+      if (this.muted && this.ctx && this.ambientReady) {
+        const now = this.ctx.currentTime;
+        this.engineGain.gain.setTargetAtTime(0, now, 0.05);
+        this.windGain.gain.setTargetAtTime(0, now, 0.05);
+        this.brakeGain.gain.setTargetAtTime(0, now, 0.04);
+        this.brakeSquealGain.gain.setTargetAtTime(0, now, 0.04);
+      }
+      return this.muted;
     }
     hit() {
-      if (!this.ctx) return;
+      if (!this.ctx || this.muted) return;
       try {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
@@ -133,7 +283,7 @@
       } catch (e) {}
     }
     fanfare() {
-      if (!this.ctx) return;
+      if (!this.ctx || this.muted) return;
       try {
         const notes = [523, 659, 784, 1047];
         const step = 0.12;
@@ -152,7 +302,7 @@
       } catch (e) {}
     }
     beep(freq = 600, dur = 0.08) {
-      if (!this.ctx) return;
+      if (!this.ctx || this.muted) return;
       try {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
@@ -693,6 +843,9 @@
       if (this.dom && this.dom.hudAlertBanner) {
         this.dom.hudAlertBanner.style.display = 'none';
       }
+      if (this.dom && this.dom.toastContainer) {
+        this.dom.toastContainer.innerHTML = '';
+      }
     }
 
     get score() {
@@ -709,14 +862,19 @@
     }
 
     showToast(text, color = "#ef4444") {
+      const container = this.dom.toastContainer;
+      if (!container) return;
+      if (container.children.length >= 2) {
+        container.innerHTML = '';
+      }
       const toast = document.createElement('div');
       toast.className = 'toast-msg';
       toast.style.borderColor = color;
       toast.style.color = color;
       toast.innerText = text;
-      this.dom.toastContainer.appendChild(toast);
+      container.appendChild(toast);
       setTimeout(() => {
-        toast.remove();
+        if (toast.parentNode) toast.remove();
       }, 2500);
     }
 
@@ -754,6 +912,9 @@
         touchEl.style.display = (newState === STATE_PLAYING && isTouchOrSmall) ? 'flex' : 'none';
       }
 
+      if (newState !== STATE_PLAYING) {
+        this.sound.updateMotion(0, V_MAX, false, false, false);
+      }
       if (newState === STATE_COUNTDOWN) {
         this.countdownVal = 3;
         this.countdownTimer = 1.0;
@@ -809,6 +970,11 @@
           if (e.key === 'g' || e.key === 'G') {
             this.showGuides = !this.showGuides;
             this.dom.matrixInspector.style.display = this.showGuides ? 'block' : 'none';
+          }
+          if (e.key === 'm' || e.key === 'M') {
+            this.overview = !this.overview;
+            const btnMap = document.getElementById('btn-hud-map');
+            if (btnMap) btnMap.classList.toggle('active', this.overview);
           }
           if (e.key === 'f' || e.key === 'F') {
             if (!this.finished) {
@@ -915,6 +1081,25 @@
         });
       }
 
+      const btnHudMap = document.getElementById('btn-hud-map');
+      if (btnHudMap) {
+        btnHudMap.addEventListener('click', () => {
+          this.sound.init();
+          this.overview = !this.overview;
+          btnHudMap.classList.toggle('active', this.overview);
+        });
+      }
+
+      const btnHudSound = document.getElementById('btn-hud-sound');
+      if (btnHudSound) {
+        btnHudSound.addEventListener('click', () => {
+          this.sound.init();
+          const muted = this.sound.toggleMute();
+          btnHudSound.innerText = muted ? '🔇' : '🔊';
+          btnHudSound.classList.toggle('active', !muted);
+        });
+      }
+
       this.dom.levelBtns.forEach(btn => {
         btn.addEventListener('click', () => {
           this.dom.levelBtns.forEach(b => b.classList.remove('active'));
@@ -1012,6 +1197,9 @@
       this.th += (this.v / WHEELBASE) * Math.tan(this.delta) * dt;
       this.x += this.v * Math.cos(this.th) * dt;
       this.y += this.v * Math.sin(this.th) * dt;
+
+      // Suara mesin motor & angin dinamis sesuai gas & kecepatan
+      this.sound.updateMotion(this.v, V_MAX, gas, brake, !this.finished);
 
       if (!this.started && this.v > 0.05) this.started = true;
       if (this.started && !this.finished) this.time += dt;
@@ -1152,7 +1340,9 @@ Setir: ${(this.delta * 180 / Math.PI).toFixed(0)}° | Dilasi: ${this.k.toFixed(1
         const [x0, y0, x1, y1] = this.track.bbox;
         tx = (x0 + x1) / 2;
         ty = (y0 + y1) / 2;
-        tk = Math.min((this.width - 40) / (x1 - x0), (this.height - 40) / (y1 - y0));
+        const padW = Math.max(120, this.width - 40);
+        const padH = Math.max(120, this.height - 140);
+        tk = Math.min(padW / (x1 - x0), padH / (y1 - y0));
       }
       this.cam[0] += (tx - this.cam[0]) * 0.12;
       this.cam[1] += (ty - this.cam[1]) * 0.12;

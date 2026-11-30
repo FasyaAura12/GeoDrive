@@ -612,7 +612,8 @@ button:active, .btn-primary:active, .btn-secondary:active,
   margin-left: 2px;
   touch-action: manipulation;
 }
-.hud-action-btn:hover {
+.hud-action-btn:hover,
+.hud-action-btn.active {
   background: var(--lime);
   color: var(--navy);
 }
