@@ -624,8 +624,14 @@ button:active, .btn-primary:active, .btn-secondary:active,
 
 /* Alert Banner (REM! Kotak Kuning / Lajur Ditutup) */
 .alert-banner {
-  align-self: center;
-  margin-top: 12px;
+  position: fixed;
+  top: max(42px, calc(env(safe-area-inset-top) + 34px));
+  left: 12px;
+  right: 12px;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+  z-index: 48;
   background: var(--navy);
   border: 2.5px solid var(--lime);
   color: var(--lime);
@@ -1057,6 +1063,7 @@ button:active, .btn-primary:active, .btn-secondary:active,
   }
   .alert-banner {
     position: fixed;
+    top: auto;
     bottom: max(100px, calc(env(safe-area-inset-bottom) + 96px));
     left: 12px;
     right: 12px;
