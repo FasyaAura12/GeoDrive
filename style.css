@@ -863,7 +863,7 @@ button:active, .btn-primary:active, .btn-secondary:active,
 /* ==========================================================
    FINISH MODAL DIALOG (Retro Pixel Window Style)
    ========================================================== */
-#finish-screen {
+#finish-screen, #pause-screen {
   align-items: center;
   justify-content: center;
   background: rgba(10, 29, 43, 0.85);

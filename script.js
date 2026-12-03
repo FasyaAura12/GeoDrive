@@ -24,6 +24,7 @@
   const STATE_MENU = "menu";
   const STATE_COUNTDOWN = "countdown";
   const STATE_PLAYING = "playing";
+  const STATE_PAUSED = "paused";
   const STATE_FINISHED = "finished";
 
   // Warna Rendering Canvas
@@ -430,10 +431,25 @@
       this.fork = [b.x, b.y];
       const [fx, fy] = this.fork;
       this.branchOff = 1.4;
-      this.branches = {
-        L: new Poly([[fx, fy], [fx - 1.4, fy - 4.0], [fx - 1.4, fy - 5.6], [fx - 1.4, fy - 8.6]]),
-        R: new Poly([[fx, fy], [fx + 1.4, fy - 4.0], [fx + 1.4, fy - 5.6], [fx + 1.4, fy - 8.6]])
-      };
+      // Matriks Refleksi terhadap sumbu jalan x = fx:
+    // M_ref = T(fx, 0) · [[-1,0,0],[0,1,0],[0,0,1]] · T(-fx, 0)
+    const matReflectX = [
+      [-1, 0, 0],
+      [ 0, 1, 0],
+      [ 0, 0, 1]
+    ];
+    this.reflectMat = matMul(
+      matTranslate(fx, 0),
+      matMul(matReflectX, matTranslate(-fx, 0))
+    );
+
+    const leftPts = [[fx, fy], [fx - 1.4, fy - 4.0], [fx - 1.4, fy - 5.6], [fx - 1.4, fy - 8.6]];
+    const rightPts = leftPts.map(([px, py]) => applyMat(this.reflectMat, px, py));
+
+    this.branches = {
+      L: new Poly(leftPts),
+      R: new Poly(rightPts)
+    };
       this.polys = [this.main, this.branches.L, this.branches.R];
       this.stop_y0 = fy - 8.1;
       this.stop_y1 = fy - 5.6;
@@ -471,8 +487,9 @@
       return Math.sqrt(best);
     }
 
-    inside(x, y) {
-      const r2 = (this.w / 2) ** 2;
+   inside(x, y) {
+      const effectiveHalfW = (this.w / 2) - 0.11;
+      const r2 = effectiveHalfW * effectiveHalfW;
       for (const [x1, y1, dx, dy, l2] of this.segs) {
         const t = clamp(((x - x1) * dx + (y - y1) * dy) / l2, 0, 1);
         const ex = x - (x1 + t * dx);
@@ -749,6 +766,7 @@
         hudOverlay: document.getElementById('hud-overlay'),
         countdownOverlay: document.getElementById('countdown-overlay'),
         countdownNumber: document.getElementById('countdown-number'),
+        pauseScreen: document.getElementById('pause-screen'),
         finishScreen: document.getElementById('finish-screen'),
         finishModalBox: document.getElementById('finish-modal-box'),
         finishIcon: document.getElementById('finish-icon'),
@@ -816,8 +834,21 @@
       this.time = 0.0;
       this.wasOut = false;
       this.laneCd = 0.0;
+      this.outTimer = 0.0;
       this.wasSpeeding = false;
       this.speedCd = 0.0;
+      this.lowSpeedTimer = 0.0;// Mekanik keseimbangan kecepatan rendah (< 5 km/jam)
+      this.wobbleAngle = 0.0;
+      this.footDown = false;
+      this.footDownTimer = 0.0;
+
+      // Penilaian khusus Materi 2 (U-Turn) & Materi 3 (Huruf S)
+      this.uturnTime = 0.0;
+      this.uturnTimePenalized = false;
+      this.uturnSlowCd = 0.0;
+      this.sSlowTimer = 0.0;
+      this.sSlowCd = 0.0;
+      this.sHardBrakeCd = 0.0;
       this.particles = []
 
       // Buat 45 rumpun rumput di luar jalan aspal
@@ -909,11 +940,14 @@
       this.state = newState;
       this.dom.menuScreen.classList.toggle('active', newState === STATE_MENU);
       this.dom.countdownOverlay.classList.toggle('active', newState === STATE_COUNTDOWN);
-      this.dom.hudOverlay.classList.toggle('active', newState === STATE_PLAYING);
+      this.dom.hudOverlay.classList.toggle('active', newState === STATE_PLAYING || newState === STATE_PAUSED);
+      if (this.dom.pauseScreen) {
+        this.dom.pauseScreen.classList.toggle('active', newState === STATE_PAUSED);
+      }
       this.dom.finishScreen.classList.toggle('active', newState === STATE_FINISHED);
       const touchEl = document.getElementById('touch-controls');
       if (touchEl) {
-        const isTouchOrSmall = window.matchMedia('(max-width: 900px), (pointer: coarse) and (hover: none)').matches;
+        const isTouchOrSmall = window.matchMedia('(max-width: 900px) and (pointer: coarse)').matches;
         touchEl.style.display = (newState === STATE_PLAYING && isTouchOrSmall) ? 'flex' : 'none';
       }
 
@@ -938,7 +972,9 @@
 
       this.dom.finishModalBox.className = `modal-card ${ok ? 'pass' : 'fail'}`;
       this.dom.finishIcon.innerText = ok ? "🏆" : "✗";
-      this.dom.finishTitle.innerText = ok ? "LULUS UJI PRAKTIK!" : "BELUM LULUS";
+      this.dom.finishTitle.innerText = this.wrongLane
+      ? "GAGAL OTOMATIS"
+      : (ok ? "LULUS UJI PRAKTIK!" : "BELUM LULUS");
       this.dom.finishScoreNumber.innerText = sc;
       this.dom.finishScoreNumber.style.color = sc >= 70 ? '#dbff00' : '#ef4444';
       this.dom.finishScoreBar.style.width = `${sc}%`;
@@ -968,13 +1004,19 @@
         this.keys[e.key.toLowerCase()] = true;
         this.keys[e.code] = true;
 
-        if (e.key === "Escape") {
+       if (e.key === "Escape") {
           const guideScreen = document.getElementById('guide-screen');
           if (guideScreen && guideScreen.classList.contains('active')) {
             guideScreen.classList.remove('active');
             return;
           }
-          this.setState(STATE_MENU);
+          if (this.state === STATE_PLAYING && !this.finished) {
+            this.keys = {};
+            this.touchState = { gas: false, brake: false, left: false, right: false };
+            this.setState(STATE_PAUSED);
+          } else if (this.state === STATE_PAUSED) {
+            this.setState(STATE_PLAYING);
+          }
         } else if (this.state === STATE_PLAYING || this.state === STATE_COUNTDOWN) {
           if (!e.repeat && (e.key.toLowerCase() === 'g' || e.code === 'KeyG')) {
             this.showGuides = !this.showGuides;
@@ -988,11 +1030,15 @@
           if (this.state === STATE_PLAYING) {
             if (!e.repeat && (e.key.toLowerCase() === 'r' || e.code === 'KeyR')) this.reset();
             if (!e.repeat && (e.key.toLowerCase() === 'f' || e.code === 'KeyF')) {
-              if (!this.finished) {
-                this.fault("Kaki turun", 5);
-                this.v = 0.0;
-              }
+            if (!this.finished && !this.footDown) {
+              this.fault("Kaki turun menopang motor", 5);
+              this.v = 0.0;
+              this.footDown = true;
+              this.footDownTimer = 1.5;
+              this.lowSpeedTimer = 0.0;
+              this.wobbleAngle = 0.0;
             }
+          }
           }
         }
       });
@@ -1000,6 +1046,19 @@
       window.addEventListener('keyup', e => {
         this.keys[e.key.toLowerCase()] = false;
         this.keys[e.code] = false;
+      });
+
+      // Reset semua tombol jika pengguna Alt-Tab, pindah tab, atau kehilangan fokus
+      const clearAllInputs = () => {
+        this.keys = {};
+        this.touchState = { gas: false, brake: false, left: false, right: false };
+        document.querySelectorAll('.touch-btn, #btn-gas, #btn-brake, #btn-left, #btn-right')
+          .forEach(btn => btn.classList.remove('pressed'));
+      };
+
+      window.addEventListener('blur', clearAllInputs);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) clearAllInputs();
       });
 
       // UI Button Clicks
@@ -1039,6 +1098,30 @@
         this.setState(STATE_MENU);
       });
 
+      const btnResumeGame = document.getElementById('btn-resume-game');
+      const btnPauseRestart = document.getElementById('btn-pause-restart');
+      const btnPauseMenu = document.getElementById('btn-pause-menu');
+
+      if (btnResumeGame) {
+        btnResumeGame.addEventListener('click', () => {
+          this.sound.init();
+          this.setState(STATE_PLAYING);
+        });
+      }
+      if (btnPauseRestart) {
+        btnPauseRestart.addEventListener('click', () => {
+          this.sound.init();
+          this.reset();
+          this.setState(STATE_COUNTDOWN);
+        });
+      }
+      if (btnPauseMenu) {
+        btnPauseMenu.addEventListener('click', () => {
+          this.sound.init();
+          this.setState(STATE_MENU);
+        });
+      }
+      
       this.dom.btnToggleMatrix.addEventListener('click', () => {
         this.showGuides = false;
         this.dom.matrixInspector.style.display = 'none';
@@ -1140,26 +1223,36 @@
       });
 
       // On-Screen Touch Controls (Mobile Friendly with Multi-Touch Support)
+      // On-Screen Touch & Pointer Controls (Anti-Macet untuk Sentuhan & Mouse Desktop)
       const bindTouchBtn = (id, prop) => {
         const el = document.getElementById(id);
         if (!el) return;
-        const onStart = e => {
+
+        const onDown = e => {
           if (e.cancelable) e.preventDefault();
           this.sound.init();
           this.touchState[prop] = true;
           el.classList.add('pressed');
+          if (el.setPointerCapture) {
+            try { el.setPointerCapture(e.pointerId); } catch (_) {}
+          }
         };
-        const onEnd = e => {
+
+        const onUpOrLeave = e => {
           if (e.cancelable) e.preventDefault();
           this.touchState[prop] = false;
           el.classList.remove('pressed');
+          if (el.hasPointerCapture && el.hasPointerCapture(e.pointerId)) {
+            try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+          }
         };
-        el.addEventListener('touchstart', onStart, { passive: false });
-        el.addEventListener('touchend', onEnd, { passive: false });
-        el.addEventListener('touchcancel', onEnd, { passive: false });
-        el.addEventListener('mousedown', onStart);
-        el.addEventListener('mouseup', onEnd);
+
+        el.addEventListener('pointerdown', onDown);
+        el.addEventListener('pointerup', onUpOrLeave);
+        el.addEventListener('pointerleave', onUpOrLeave);
+        el.addEventListener('pointercancel', onUpOrLeave);
       };
+
       bindTouchBtn('btn-gas', 'gas');
       bindTouchBtn('btn-brake', 'brake');
       bindTouchBtn('btn-left', 'left');
@@ -1257,27 +1350,92 @@
         }
       }
 
-      // Keluar Jalur (Pengurangan Poin, Tanpa Restart)
+      // Keluar Jalur (Penalti Awal + Penalti Berkelanjutan Tiap 1 Detik + Auto-Fail Jika Terlalu Jauh)
       this.laneCd -= dt;
       const cornerPts = [
         [hl, -hw], [hl, hw], [-hl, -hw], [-hl, hw],
         [hl, 0], [-hl, 0], [0, -hw], [0, hw]
       ];
       const isOut = cornerPts.some(([px, py]) => !this.track.inside(...applyMat(this.model, px, py)));
-      if (isOut && !this.wasOut && this.laneCd <= 0 && !this.finished) {
-        this.fault("Keluar jalur / menginjak garis", 5);
-        this.laneCd = 0.8;
+      const distFromEdge = this.track.distToRoad(this.x, this.y) - ((this.track.w / 2) - 0.11);
+
+      if (isOut && !this.finished) {
+        // 1. Jika melenceng terlalu jauh ke rumput (> 1.5 m dari tepi aspal) -> Langsung Diskualifikasi
+        if (distFromEdge > 1.5) {
+          this.wrongLane = true;
+          this.finished = true;
+          this.fault("Keluar terlalu jauh dari lintasan (Diskualifikasi)", 35);
+          this.passed = false;
+          this.recordAttempt();
+          this.setState(STATE_FINISHED);
+          return;
+        }
+
+        // 2. Saat roda baru pertama kali menginjak garis/rumput
+        if (!this.wasOut && this.laneCd <= 0) {
+          this.fault("Keluar jalur / menginjak garis", 5);
+          this.laneCd = 0.8;
+          this.outTimer = 0.0;
+        } else if (this.v > 0.1) {
+          // 3. Selama masih berjalan di atas rumput, tambah penalti -5 tiap 1.0 detik
+          this.outTimer += dt;
+          if (this.outTimer >= 1.0) {
+            this.fault("Masih berada di luar jalur (+1 detik)", 5);
+            this.outTimer -= 1.0;
+          }
+        }
+      } else {
+        this.outTimer = 0.0;
       }
       this.wasOut = isOut;
 
-      // Batas Kecepatan (> 30 km/jam)
+      // Batas Kecepatan (Toleransi > 31.5 km/jam & Penalti 1x per Episode dengan Histeresis)
       this.speedCd -= dt;
-      const isSpeeding = (this.v * 3.6) > 30.0;
-      if (isSpeeding && !this.wasSpeeding && this.speedCd <= 0 && !this.finished) {
-        this.fault("Melebihi batas 30 km/jam", 5);
-        this.speedCd = 1.5;
+      const kmhNow = this.v * 3.6;
+
+      if (!this.wasSpeeding) {
+        // Baru mulai dianggap mengebut jika melewati toleransi 31.5 km/jam
+        if (kmhNow > 31.5 && this.speedCd <= 0 && !this.finished) {
+          this.wasSpeeding = true;
+          this.fault("Melebihi batas kecepatan (> 31 km/jam)", 5);
+          this.speedCd = 1.5;
+        }
+      } else {
+        // Episode mengebut baru selesai jika kecepatan turun kembali ke <= 29.0 km/jam
+        if (kmhNow <= 29.0) {
+          this.wasSpeeding = false;
+        }
       }
-      this.wasSpeeding = isSpeeding;
+      // Mekanik Keseimbangan Kecepatan Rendah (< 5 km/jam)
+      if (this.footDown) {
+        this.footDownTimer -= dt;
+        if (this.footDownTimer <= 0 || kmhNow >= 5.0) {
+          this.footDown = false;
+        }
+      }
+
+      // Kecualikan saat sedang berhenti wajib di Materi 1: Pengereman
+      const isMandatoryBrakeStop = (this.remOn && !this.brakeDone);
+
+      if (kmhNow < 5.0 && !this.footDown && !isMandatoryBrakeStop && !this.finished) {
+        this.lowSpeedTimer += dt;
+        const intensity = Math.min(this.lowSpeedTimer / 2.2, 1.0);
+        this.wobbleAngle = Math.sin(this.lowSpeedTimer * 14.0) * (0.28 * intensity);
+        this.theta += this.wobbleAngle * dt * 2.5;
+
+        if (this.lowSpeedTimer >= 2.2) {
+          this.fault("Hilang keseimbangan (< 5 km/j) — Kaki turun", 5);
+          this.v = 0.0;
+          this.footDown = true;
+          this.footDownTimer = 1.5;
+          this.lowSpeedTimer = 0.0;
+          this.wobbleAngle = 0.0;
+        }
+      } else {
+        this.lowSpeedTimer = Math.max(0.0, this.lowSpeedTimer - dt * 2.5);
+        this.wobbleAngle *= 0.85;
+        if (Math.abs(this.wobbleAngle) < 0.005) this.wobbleAngle = 0.0;
+      }
 
       // Materi 1: Pengereman
       if (!this.remOn && !this.brakeDone && this.s < 20 && front[0] >= REM_X) {
@@ -1300,6 +1458,53 @@
         }
       }
 
+      // Cari segmen aktif berdasarkan posisi jarak this.s
+      const { name: secName } = this.track.sectionAt(this.s);
+
+      // Materi 2: Uji U-Turn (Kontinuitas gerak tanpa ragu-ragu / terlalu pelan)
+      if (secName === "uturn" && !this.finished) {
+        this.uturnTime += dt;
+        this.uturnSlowCd -= dt;
+
+        // 1. Batas waktu manuver U-Turn maksimal 10 detik agar tidak merayap ragu-ragu
+        if (this.uturnTime > 10.0 && !this.uturnTimePenalized) {
+          this.uturnTimePenalized = true;
+          this.fault("U-Turn terlalu lama (> 10 dtk): Jaga kelancaran manuver", 5);
+        }
+
+        // 2. Kecepatan minimum di tikungan U-Turn (>= 10 km/jam)
+        if (kmhNow < 10.0 && !this.footDown && this.uturnSlowCd <= 0) {
+          this.fault("Kecepatan U-Turn terlalu pelan (< 10 km/j)", 5);
+          this.uturnSlowCd = 2.0;
+        }
+      }
+
+      // Materi 3: Tikungan Kombinasi / Manuver Huruf S
+      if (secName === "s" && !this.finished) {
+        this.sSlowCd -= dt;
+        this.sHardBrakeCd -= dt;
+
+        // 1. Syarat kecepatan minimal 20 km/jam saat melintasi huruf S
+        if (kmhNow < 20.0 && !this.footDown) {
+          this.sSlowTimer += dt;
+          if (this.sSlowTimer >= 0.8 && this.sSlowCd <= 0) {
+            this.fault("Kecepatan Manuver S di bawah 20 km/j", 5);
+            this.sSlowCd = 2.0;
+          }
+        } else {
+          this.sSlowTimer = Math.max(0.0, this.sSlowTimer - dt * 2.0);
+        }
+
+        // 2. Dilarang menarik rem keras saat setang sedang berbelok di tikungan S
+        const isBraking = this.keys['ArrowDown'] || this.keys['KeyS'] || (this.touchState && this.touchState.brake);
+        const isTurning = this.keys['ArrowLeft'] || this.keys['KeyA'] || this.keys['ArrowRight'] || this.keys['KeyD'] || (this.touchState && (this.touchState.left || this.touchState.right));
+        if (isBraking && isTurning && kmhNow > 12.0 && this.sHardBrakeCd <= 0) {
+          this.fault("Rem keras saat berbelok di tikungan S (hilang stabilitas)", 5);
+          this.wobbleAngle = (Math.random() < 0.5 ? -1 : 1) * 0.25;
+          this.sHardBrakeCd = 2.0;
+        }
+      }
+
       // Materi 4: Rem Menghindar
       const [fx0, fy0] = this.track.fork;
       if (!this.revealed && this.s >= this.track.reveal_s) {
@@ -1309,8 +1514,16 @@
         this.branch = this.x < fx0 ? "L" : "R";
         if (this.branch === this.blocked) {
           this.wrongLane = true;
-          this.fault("Masuk lajur yang tertutup", 20);
+          this.fault("GAGAL OTOMATIS: Masuk lajur yang tertutup!", 20);
+          this.v = 0.0;
+          this.finished = true;
+          this.passed = false;
+          this.recordAttempt();
+          this.setState(STATE_FINISHED);
+          return;
         }
+      }
+      if (this.branch && !this.finished && this.v < 0.05 && front[1] < fy0 - 5.2) {
       }
       if (this.branch && !this.finished && this.v < 0.05 && front[1] < fy0 - 5.2) {
         this.finished = true;
@@ -1347,7 +1560,7 @@
       this.dom.hudTimerVal.innerText = `⏱ ${mm}:${ss}`;
       const kmh = this.v * 3.6;
       this.dom.hudSpeedVal.innerText = `${kmh.toFixed(0)} km/j`;
-      this.dom.hudSpeedVal.style.color = kmh > 30 ? '#ef4444' : '';
+      this.dom.hudSpeedVal.style.color = kmh > 31.5 ? '#ef4444' : (kmh > 30 ? '#fbbf24' : '');
 
       // Banner Situasional
       const banner = this.dom.hudAlertBanner;
@@ -1357,22 +1570,55 @@
       } else if (this.revealed && this.branch === null && !this.finished) {
         banner.style.display = 'block';
         banner.innerText = `Lajur ${this.blocked === 'L' ? 'KIRI' : 'KANAN'} TERTUTUP! → Belok ${this.blocked === 'L' ? 'KANAN' : 'KIRI'}`;
-      } else {
+      } else if (this.lowSpeedTimer > 0.6 && !this.footDown && !this.finished) {
+        banner.style.display = 'block';
+        banner.innerText = "PELAN (< 5 km/j): Tambah gas atau tekan [F]!";
+      } else if (this.sSlowTimer > 0.2 && !this.footDown && !this.finished) {
+        banner.style.display = 'block';
+        banner.innerText = "MANUVER S: Jaga kecepatan minimal 20 km/j!";
+      }else {
         banner.style.display = 'none';
       }
 
       // Matrix Debug Text
       if (this.showGuides && this.dom.matrixContent) {
         const c_th = Math.cos(this.th), s_th = Math.sin(this.th);
+        const f = (n, w = 5) => n.toFixed(2).padStart(w);
+        const f1 = (n, w = 5) => n.toFixed(1).padStart(w);
+
+        // 1. Matriks Refleksi Materi 4 (R = M_ref · L terhadap x = fx)
+        const Rf = this.track.reflectMat;
+
+        // 2. Matriks Dilasi Level (skala lintasan: 1.15 / 1.00 / 0.85)
+        const sLvl = this.track.scale || (this.level === 'easy' ? 1.15 : (this.level === 'hard' ? 0.85 : 1.0));
+        const D = matScale(sLvl);
+
+        // 3. Matriks Kamera V = T(W/2, H/2) · S(k) · T(-camX, -camY)
+        const V = this.V;
+
         this.dom.matrixContent.innerHTML = `
-M = T(${this.x.toFixed(1)}, ${this.y.toFixed(1)}) · R(${((this.th * 180 / Math.PI) % 360).toFixed(0)}°)<br>
-[ ${c_th.toFixed(2).padStart(5)}  ${(-s_th).toFixed(2).padStart(5)}  ${this.x.toFixed(1).padStart(5)} ]<br>
-[ ${s_th.toFixed(2).padStart(5)}  ${c_th.toFixed(2).padStart(5)}  ${this.y.toFixed(1).padStart(5)} ]<br>
-Setir: ${(this.delta * 180 / Math.PI).toFixed(0)}° | Dilasi: ${this.k.toFixed(1)} px/m
+<b>1. Pose Motor: M = T(${this.x.toFixed(1)}, ${this.y.toFixed(1)}) · R(${(((this.th * 180 / Math.PI) % 360 + 360) % 360).toFixed(0)}°)</b><br>
+[ ${f(c_th)} ${f(-s_th)} ${f1(this.x)} ]<br>
+[ ${f(s_th)} ${f(c_th)} ${f1(this.y)} ]<br>
+[ ${f(0)} ${f(0)} ${f(1)} ]<br>
+<br>
+<b>2. Refleksi Lajur R (Materi 4, x = ${this.track.fork[0].toFixed(1)}): M_ref</b><br>
+[ ${f(Rf[0][0])} ${f(Rf[0][1])} ${f1(Rf[0][2])} ]<br>
+[ ${f(Rf[1][0])} ${f(Rf[1][1])} ${f1(Rf[1][2])} ]<br>
+[ ${f(Rf[2][0])} ${f(Rf[2][1])} ${f(Rf[2][2])} ]<br>
+<br>
+<b>3. Dilasi Level (×${sLvl.toFixed(2)}): D(${sLvl.toFixed(2)})</b><br>
+[ ${f(D[0][0])} ${f(D[0][1])} ${f(D[0][2])} ]<br>
+[ ${f(D[1][0])} ${f(D[1][1])} ${f(D[1][2])} ]<br>
+[ ${f(D[2][0])} ${f(D[2][1])} ${f(D[2][2])} ]<br>
+<br>
+<b>4. Kamera: V = T(W/2, H/2) · S(${this.k.toFixed(1)}) · T(-cam)</b><br>
+[ ${f(V[0][0])} ${f(V[0][1])} ${f1(V[0][2])} ]<br>
+[ ${f(V[1][0])} ${f(V[1][1])} ${f1(V[1][2])} ]<br>
+[ ${f(V[2][0])} ${f(V[2][1])} ${f(V[2][2])} ]
         `;
       }
     }
-
     // ==========================================================
     // KAMERA & RENDERING DUNIA
     // ==========================================================
