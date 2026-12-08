@@ -386,6 +386,7 @@
 
   class Track {
     constructor(widthScale = 1.0) {
+      this.scale = widthScale;
       this.w = LANE_W * widthScale;
       this._buildPaths();
       this._buildSegments();
@@ -841,6 +842,7 @@
       this.wobbleAngle = 0.0;
       this.footDown = false;
       this.footDownTimer = 0.0;
+      this.brakeGraceTimer = 0.0
 
       // Penilaian khusus Materi 2 (U-Turn) & Materi 3 (Huruf S)
       this.uturnTime = 0.0;
@@ -947,7 +949,7 @@
       this.dom.finishScreen.classList.toggle('active', newState === STATE_FINISHED);
       const touchEl = document.getElementById('touch-controls');
       if (touchEl) {
-        const isTouchOrSmall = window.matchMedia('(max-width: 900px) and (pointer: coarse)').matches;
+        const isTouchOrSmall = window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
         touchEl.style.display = (newState === STATE_PLAYING && isTouchOrSmall) ? 'flex' : 'none';
       }
 
@@ -1058,7 +1060,12 @@
 
       window.addEventListener('blur', clearAllInputs);
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) clearAllInputs();
+        if (document.hidden) {
+          clearAllInputs();
+          if (this.state === STATE_PLAYING && !this.finished) {
+            this.setState(STATE_PAUSED);
+          }
+        }
       });
 
       // UI Button Clicks
@@ -1178,11 +1185,19 @@
         });
       }
 
-     const btnHudMenu = document.getElementById('btn-hud-menu');
+      const btnHudMenu = document.getElementById('btn-hud-menu');
       if (btnHudMenu) {
         btnHudMenu.addEventListener('click', () => {
           this.sound.init();
-          this.setState(STATE_MENU);
+          if (this.state === STATE_PLAYING && !this.finished) {
+            this.keys = {};
+            this.touchState = { gas: false, brake: false, left: false, right: false };
+            this.setState(STATE_PAUSED);
+          } else if (this.state === STATE_PAUSED) {
+            this.setState(STATE_PLAYING);
+          } else {
+            this.setState(STATE_MENU);
+          }
         });
       }
 
@@ -1350,13 +1365,26 @@
         }
       }
 
-      // Keluar Jalur (Penalti Awal + Penalti Berkelanjutan Tiap 1 Detik + Auto-Fail Jika Terlalu Jauh)
+      // Keluar Jalur (Hanya dihitung jika BAN menyentuh garis putih, bukan stang)
       this.laneCd -= dt;
-      const cornerPts = [
-        [hl, -hw], [hl, hw], [-hl, -hw], [-hl, hw],
-        [hl, 0], [-hl, 0], [0, -hw], [0, hw]
-      ];
-      const isOut = cornerPts.some(([px, py]) => !this.track.inside(...applyMat(this.model, px, py)));
+      const tireHW = 0.08; // Setengah lebar ban (0.16 m / 2)
+      const tireHL = 0.36; // Setengah panjang tapak roda (0.72 m / 2)
+
+      // Titik-titik pada tapak ban belakang (pusat di x = -0.65)
+      const rearTirePts = [
+        [-0.65 + tireHL, -tireHW], [-0.65 + tireHL, tireHW],
+        [-0.65 - tireHL, -tireHW], [-0.65 - tireHL, tireHW]
+      ].map(([px, py]) => applyMat(this.model, px, py));
+
+      // Titik-titik pada tapak ban depan (pusat di x = +0.65 dan berotasi sesuai sudut setir this.delta)
+      const frontWheelMat = matMul(this.model, matMul(matTranslate(0.65, 0), matRotate(this.delta)));
+      const frontTirePts = [
+        [tireHL, -tireHW], [tireHL, tireHW],
+        [-tireHL, -tireHW], [-tireHL, tireHW]
+      ].map(([px, py]) => applyMat(frontWheelMat, px, py));
+
+      const tireWorldPts = [...rearTirePts, ...frontTirePts];
+      const isOut = tireWorldPts.some(([wx, wy]) => !this.track.inside(wx, wy));
       const distFromEdge = this.track.distToRoad(this.x, this.y) - ((this.track.w / 2) - 0.11);
 
       if (isOut && !this.finished) {
@@ -1407,6 +1435,9 @@
         }
       }
       // Mekanik Keseimbangan Kecepatan Rendah (< 5 km/jam)
+      if (this.brakeGraceTimer > 0) {
+     this.brakeGraceTimer = Math.max(0, this.brakeGraceTimer - dt);
+   }
       if (this.footDown) {
         this.footDownTimer -= dt;
         if (this.footDownTimer <= 0 || kmhNow >= 5.0) {
@@ -1415,13 +1446,13 @@
       }
 
       // Kecualikan saat sedang berhenti wajib di Materi 1: Pengereman
-      const isMandatoryBrakeStop = (this.remOn && !this.brakeDone);
+      const isMandatoryBrakeStop = (!this.started || (this.remOn && !this.brakeDone) || this.brakeGraceTimer > 0);
 
       if (kmhNow < 5.0 && !this.footDown && !isMandatoryBrakeStop && !this.finished) {
         this.lowSpeedTimer += dt;
         const intensity = Math.min(this.lowSpeedTimer / 2.2, 1.0);
         this.wobbleAngle = Math.sin(this.lowSpeedTimer * 14.0) * (0.28 * intensity);
-        this.theta += this.wobbleAngle * dt * 2.5;
+        this.th += this.wobbleAngle * dt * 2.5;
 
         if (this.lowSpeedTimer >= 2.2) {
           this.fault("Hilang keseimbangan (< 5 km/j) — Kaki turun", 5);
@@ -1444,6 +1475,7 @@
       if (this.remOn && !this.brakeDone) {
         if (this.v < 0.05) {
           this.brakeDone = true;
+          this.brakeGraceTimer = 2.0;
           const fx = front[0];
           if (fx >= BOX_X0 && fx <= BOX_X1) {
             this.info("Pengereman BERHASIL: berhenti di kotak kuning");
@@ -1485,10 +1517,10 @@
         this.sHardBrakeCd -= dt;
 
         // 1. Syarat kecepatan minimal 20 km/jam saat melintasi huruf S
-        if (kmhNow < 20.0 && !this.footDown) {
+        if (kmhNow < 10.0 && !this.footDown) {
           this.sSlowTimer += dt;
           if (this.sSlowTimer >= 0.8 && this.sSlowCd <= 0) {
-            this.fault("Kecepatan Manuver S di bawah 20 km/j", 5);
+            this.fault("Kecepatan Manuver S di bawah 10 km/j", 5);
             this.sSlowCd = 2.0;
           }
         } else {
@@ -1523,8 +1555,7 @@
           return;
         }
       }
-      if (this.branch && !this.finished && this.v < 0.05 && front[1] < fy0 - 5.2) {
-      }
+     
       if (this.branch && !this.finished && this.v < 0.05 && front[1] < fy0 - 5.2) {
         this.finished = true;
         if (front[1] >= this.track.stop_y0 - 0.1 && front[1] <= this.track.stop_y1 + 0.1) {
@@ -1570,12 +1601,12 @@
       } else if (this.revealed && this.branch === null && !this.finished) {
         banner.style.display = 'block';
         banner.innerText = `Lajur ${this.blocked === 'L' ? 'KIRI' : 'KANAN'} TERTUTUP! → Belok ${this.blocked === 'L' ? 'KANAN' : 'KIRI'}`;
-      } else if (this.lowSpeedTimer > 0.6 && !this.footDown && !this.finished) {
+      } else if (this.started && this.brakeGraceTimer <= 0 && this.lowSpeedTimer > 0.6 && !this.footDown && !this.finished) {
         banner.style.display = 'block';
         banner.innerText = "PELAN (< 5 km/j): Tambah gas atau tekan [F]!";
       } else if (this.sSlowTimer > 0.2 && !this.footDown && !this.finished) {
         banner.style.display = 'block';
-        banner.innerText = "MANUVER S: Jaga kecepatan minimal 20 km/j!";
+        banner.innerText = "MANUVER S: Jaga kecepatan minimal 10 km/j!";
       }else {
         banner.style.display = 'none';
       }
@@ -1590,7 +1621,7 @@
         const Rf = this.track.reflectMat;
 
         // 2. Matriks Dilasi Level (skala lintasan: 1.15 / 1.00 / 0.85)
-        const sLvl = this.track.scale || (this.level === 'easy' ? 1.15 : (this.level === 'hard' ? 0.85 : 1.0));
+        const sLvl = this.track.scale ?? (this.level === 1 ? 1.15 : (this.level === 3 ? 0.85 : 1.0));
         const D = matScale(sLvl);
 
         // 3. Matriks Kamera V = T(W/2, H/2) · S(k) · T(-camX, -camY)

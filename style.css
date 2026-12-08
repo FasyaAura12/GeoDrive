@@ -1146,7 +1146,7 @@ button:active, .btn-primary:active, .btn-secondary:active,
 /* ==========================================================
    PENYESUAIAN RESPONSIF HP & TABLET
    ========================================================== */
-@media (max-width: 900px), (pointer: coarse) and (hover: none) {
+@media (max-width: 900px), (pointer: coarse) {
   .hud-top-bar {
     position: fixed !important;
     top: 40px !important;
