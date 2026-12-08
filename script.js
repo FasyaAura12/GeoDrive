@@ -1278,13 +1278,16 @@
         const onFoot = e => {
           if (e.cancelable) e.preventDefault();
           this.sound.init();
-          if (this.state === STATE_PLAYING && !this.finished) {
-            this.fault("Kaki turun", 5);
+          if (this.state === STATE_PLAYING && !this.finished && !this.footDown) {
+            this.fault("Kaki turun menopang motor", 5);
             this.v = 0.0;
+            this.footDown = true;
+            this.footDownTimer = 1.5;
+            this.lowSpeedTimer = 0.0;
+            this.wobbleAngle = 0.0;
           }
         };
-        footBtn.addEventListener('touchstart', onFoot, { passive: false });
-        footBtn.addEventListener('click', onFoot);
+        footBtn.addEventListener('pointerdown', onFoot);
       }
     }
 
@@ -1528,8 +1531,8 @@
         }
 
         // 2. Dilarang menarik rem keras saat setang sedang berbelok di tikungan S
-        const isBraking = this.keys['ArrowDown'] || this.keys['KeyS'] || (this.touchState && this.touchState.brake);
-        const isTurning = this.keys['ArrowLeft'] || this.keys['KeyA'] || this.keys['ArrowRight'] || this.keys['KeyD'] || (this.touchState && (this.touchState.left || this.touchState.right));
+        const isBraking = this.keys['arrowdown'] || this.keys['s'] || (this.touchState && this.touchState.brake);
+     const isTurning = this.keys['arrowleft'] || this.keys['a'] || this.keys['arrowright'] || this.keys['d'] || (this.touchState && (this.touchState.left || this.touchState.right));
         if (isBraking && isTurning && kmhNow > 12.0 && this.sHardBrakeCd <= 0) {
           this.fault("Rem keras saat berbelok di tikungan S (hilang stabilitas)", 5);
           this.wobbleAngle = (Math.random() < 0.5 ? -1 : 1) * 0.25;
@@ -1577,7 +1580,7 @@
     }
 
     updateHUDDOM() {
-      const { title } = this.track.sectionAt(this.s);
+      const { name: secName, title } = this.track.sectionAt(this.s);
       const sc = this.score;
       const mm = String(Math.floor(this.time / 60)).padStart(2, '0');
       const ss = String(Math.floor(this.time % 60)).padStart(2, '0');
@@ -1604,7 +1607,7 @@
       } else if (this.started && this.brakeGraceTimer <= 0 && this.lowSpeedTimer > 0.6 && !this.footDown && !this.finished) {
         banner.style.display = 'block';
         banner.innerText = "PELAN (< 5 km/j): Tambah gas atau tekan [F]!";
-      } else if (this.sSlowTimer > 0.2 && !this.footDown && !this.finished) {
+      } else if (secName === "s" && this.sSlowTimer > 0.2 && !this.footDown && !this.finished) {
         banner.style.display = 'block';
         banner.innerText = "MANUVER S: Jaga kecepatan minimal 10 km/j!";
       }else {

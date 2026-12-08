@@ -305,7 +305,7 @@
 
         <div class="controls-guide-box">
           <div class="guide-title">PANDUAN KONTROL</div>
-          <div class="guide-grid">
+            <div><kbd>ESC</kbd> / <kbd>⌂</kbd> Jeda (Pause)</div>
             <div><kbd>W</kbd> / <kbd>↑</kbd> Gas</div>
             <div><kbd>S</kbd> / <kbd>↓</kbd> Rem</div>
             <div><kbd>A</kbd> / <kbd>←</kbd> Belok Kiri</div>
@@ -383,48 +383,62 @@
       <div class="guide-modal-header">
         <h2 class="guide-modal-title">PANDUAN PELANGGARAN</h2>
       </div>
-      <p class="guide-modal-intro">Skor awal adalah <strong>100</strong>. Setiap pelanggaran akan mengurangi skor sesuai poin berikut:</p>
+      <p class="guide-modal-intro">Skor awal adalah <strong>100</strong>. Setiap pelanggaran akan mengurangi skor sesuai aturan terbaru berikut:</p>
       <div class="guide-penalty-list">
         <div class="penalty-item">
           <span class="penalty-pts pts-5">-5</span>
           <div class="penalty-info">
             <div class="penalty-name">Menyenggol Patok</div>
-            <div class="penalty-desc">Bodi atau roda motor menyentuh patok pembatas jalur.</div>
+            <div class="penalty-desc">Bodi, stang, atau roda motor menyentuh fisik patok pembatas jalur.</div>
           </div>
         </div>
         <div class="penalty-item">
           <span class="penalty-pts pts-5">-5</span>
           <div class="penalty-info">
-            <div class="penalty-name">Keluar Jalur / Menginjak Garis</div>
-            <div class="penalty-desc">Motor keluar melewati garis tepi putih lintasan.</div>
+            <div class="penalty-name">Keluar Jalur / Ban Menginjak Garis</div>
+            <div class="penalty-desc">Tapak ban menyentuh atau melewati garis tepi putih (ujung stang/spion di atas garis tidak dihitung). Bertambah -5 tiap 1 detik jika tetap di luar jalur.</div>
           </div>
         </div>
         <div class="penalty-item">
           <span class="penalty-pts pts-5">-5</span>
           <div class="penalty-info">
-            <div class="penalty-name">Kaki Turun (Tombol F / KAKI)</div>
-            <div class="penalty-desc">Menurunkan kaki saat ujian berlangsung (kecepatan menjadi 0).</div>
+            <div class="penalty-name">Kaki Turun / Hilang Keseimbangan</div>
+            <div class="penalty-desc">Menekan tombol [F] / KAKI atau melaju terlalu pelan (&lt; 5 km/jam) selama lebih dari 2,2 detik di luar area berhenti wajib.</div>
           </div>
         </div>
         <div class="penalty-item">
           <span class="penalty-pts pts-5">-5</span>
           <div class="penalty-info">
             <div class="penalty-name">Melebihi Batas 30 km/jam</div>
-            <div class="penalty-desc">Melaju di atas batas kecepatan maksimal 30 km/jam.</div>
+            <div class="penalty-desc">Melaju melewati batas maksimal 30 km/jam (toleransi hingga 31,5 km/jam).</div>
+          </div>
+        </div>
+        <div class="penalty-item">
+          <span class="penalty-pts pts-5">-5</span>
+          <div class="penalty-info">
+            <div class="penalty-name">U-Turn Terlalu Pelan atau Terlalu Lama</div>
+            <div class="penalty-desc">Pada Materi 2, kecepatan &lt; 10 km/jam (setelah jeda akselerasi 1 detik di awal tikungan) atau waktu manuver melebihi 10 detik.</div>
+          </div>
+        </div>
+        <div class="penalty-item">
+          <span class="penalty-pts pts-5">-5</span>
+          <div class="penalty-info">
+            <div class="penalty-name">Manuver Huruf S Pelan / Rem Mendadak</div>
+            <div class="penalty-desc">Pada Materi 3, melaju &lt; 10 km/jam (&ge; 0,8 detik) atau menarik rem keras saat setang sedang berbelok (&gt; 12 km/jam).</div>
           </div>
         </div>
         <div class="penalty-item">
           <span class="penalty-pts pts-10">-10</span>
           <div class="penalty-info">
             <div class="penalty-name">Berhenti Sebelum / Melewati Kotak Kuning</div>
-            <div class="penalty-desc">Pada Materi 1 (Uji Pengereman), motor berhenti tidak tepat di dalam kotak kuning.</div>
+            <div class="penalty-desc">Pada Materi 1 (Uji Pengereman), roda depan motor berhenti tidak tepat di dalam kotak kuning.</div>
           </div>
         </div>
         <div class="penalty-item">
           <span class="penalty-pts pts-10">-10</span>
           <div class="penalty-info">
             <div class="penalty-name">Berhenti di Luar Kotak STOP</div>
-            <div class="penalty-desc">Pada akhir Materi 4 (Rem Menghindar), motor berhenti di luar kotak STOP.</div>
+            <div class="penalty-desc">Pada akhir Materi 4 (Rem Menghindar), motor berhenti di luar kotak STOP lajur tujuan.</div>
           </div>
         </div>
         <div class="penalty-item">
@@ -435,22 +449,22 @@
           </div>
         </div>
         <div class="penalty-item">
-          <span class="penalty-pts pts-20">-20</span>
+          <span class="penalty-pts pts-20">-20 / -35</span>
           <div class="penalty-info">
-            <div class="penalty-name">Masuk Lajur yang Tertutup</div>
-            <div class="penalty-desc">Pada Materi 4, masuk ke jalur bertanda merah/silang (otomatis Tidak Lulus).</div>
+            <div class="penalty-name">Diskualifikasi Otomatis (Gagal Langsung)</div>
+            <div class="penalty-desc">Masuk ke lajur merah yang tertutup pada Materi 4 (-20) atau keluar terlalu jauh (&gt; 1,5 m) dari tepi lintasan (-35).</div>
           </div>
         </div>
       </div>
       <div class="guide-pass-note">
-        ✓ Syarat Kelulusan: <strong>Skor akhir minimal 70</strong> dan tidak masuk lajur yang tertutup.
+        ✓ Syarat Kelulusan: <strong>Skor akhir minimal 70</strong> dan tidak terkena diskualifikasi otomatis.
       </div>
       <button id="btn-close-guide" class="btn-secondary" type="button">TUTUP PANDUAN</button>
     </div>
   </div>
 
   <!-- Responsive Touch Controls (Fixed above mobile gesture bar) -->
-  <div id="touch-controls" style="display: none;">
+  <div id="touch-controls" style="display: none;"> 
     <!-- Left Hand: Steer Left & Right -->
     <div class="touch-cluster">
       <button class="touch-btn" id="btn-left" aria-label="Belok Kiri">◀</button>
