@@ -1030,7 +1030,13 @@
             if (btnMap) btnMap.classList.toggle('active', this.overview);
           }
           if (this.state === STATE_PLAYING) {
-            if (!e.repeat && (e.key.toLowerCase() === 'r' || e.code === 'KeyR')) this.reset();
+            if (!e.repeat && (e.key.toLowerCase() === 'r' || e.code === 'KeyR')) {
+              if (!this.finished) {
+                this.keys = {};
+                this.touchState = { gas: false, brake: false, left: false, right: false };
+                this.setState(STATE_PAUSED);
+              }
+            }
             if (!e.repeat && (e.key.toLowerCase() === 'f' || e.code === 'KeyF')) {
             if (!this.finished && !this.footDown) {
               this.fault("Kaki turun menopang motor", 5);
