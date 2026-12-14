@@ -1508,12 +1508,12 @@
         }
 
         // 2. Kecepatan minimum di tikungan U-Turn (>= 10 km/jam)
-        if (kmhNow < 10.0 && !this.footDown && this.uturnSlowCd <= 0) {
+        if (this.uturnTime > 1.0 && kmhNow < 10.0 && !this.footDown && this.uturnSlowCd <= 0) {
           this.fault("Kecepatan U-Turn terlalu pelan (< 10 km/j)", 5);
           this.uturnSlowCd = 2.0;
         }
       }
-
+      
       // Materi 3: Tikungan Kombinasi / Manuver Huruf S
       if (secName === "s" && !this.finished) {
         this.sSlowCd -= dt;
@@ -1532,7 +1532,7 @@
 
         // 2. Dilarang menarik rem keras saat setang sedang berbelok di tikungan S
         const isBraking = this.keys['arrowdown'] || this.keys['s'] || (this.touchState && this.touchState.brake);
-     const isTurning = this.keys['arrowleft'] || this.keys['a'] || this.keys['arrowright'] || this.keys['d'] || (this.touchState && (this.touchState.left || this.touchState.right));
+        const isTurning = this.keys['arrowleft'] || this.keys['a'] || this.keys['arrowright'] || this.keys['d'] || (this.touchState && (this.touchState.left || this.touchState.right));
         if (isBraking && isTurning && kmhNow > 12.0 && this.sHardBrakeCd <= 0) {
           this.fault("Rem keras saat berbelok di tikungan S (hilang stabilitas)", 5);
           this.wobbleAngle = (Math.random() < 0.5 ? -1 : 1) * 0.25;

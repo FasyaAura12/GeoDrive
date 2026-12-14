@@ -870,6 +870,7 @@ button:active, .btn-primary:active, .btn-secondary:active,
   backdrop-filter: blur(6px);
   padding: 16px;
   overflow-y: auto;
+  z-index: 70;
 }
 .modal-card {
   width: 100%;
@@ -1034,6 +1035,26 @@ button:active, .btn-primary:active, .btn-secondary:active,
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+.modal-card .btn-primary {
+  background: var(--lime);
+  color: var(--navy);
+  border: 2px solid var(--white);
+  border-radius: 6px;
+  padding: 12px 18px;
+  font-family: var(--font-silk);
+  font-size: clamp(12px, 2.8vw, 15px);
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--lime-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.modal-card .btn-primary:hover {
+  background: #e6ff47;
+}
+
 .btn-secondary {
   background: var(--navy-panel);
   border: 2px solid var(--white);
