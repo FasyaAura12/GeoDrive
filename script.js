@@ -1187,7 +1187,13 @@
       if (btnHudRestart) {
         btnHudRestart.addEventListener('click', () => {
           this.sound.init();
-          this.reset();
+          if (this.state === STATE_PLAYING && !this.finished) {
+            this.keys = {};
+            this.touchState = { gas: false, brake: false, left: false, right: false };
+            this.setState(STATE_PAUSED);
+          } else if (this.state === STATE_PAUSED) {
+            this.setState(STATE_PLAYING);
+          }
         });
       }
 
